@@ -7,6 +7,7 @@ from .grade_acceptance import service as grade
 from .bunker_slots import service as store
 from .bunker_slots.load_study import exercise, rows as capacity_rows
 from .material_recovery import service as recover
+from .material_recovery.shortfall import service as shortfall
 
 DATA = Path(__file__).resolve().parents[2] / "sample_data"
 CUT = weigh.instant("2026-11-25T11:00:00+08:00")
@@ -29,6 +30,12 @@ def run(capacity=None):
     registered = recover.close(classifications, allocations)
     drift = recover.material_shift(history, forecasts, CUT.date())
     balance = recover.compare_bunkers(bunkers, allocations)
+    shortfall_book = shortfall.build(
+        shortfall.read(DATA / "actual_yield_receipts.csv"),
+        shortfall.read(DATA / "actual_yield_history.csv"),
+        CUT,
+    )
+    shortfall_evidence = shortfall.evidence(shortfall_book)
     final = {order.lot: order for order in allocations.events}
     rows = []
     for item in classifications:
@@ -78,6 +85,9 @@ def run(capacity=None):
                     exercise(classifications, bunkers, [1000, limit, 100000])
                 ),
             },
-            recover.evidence(registered, drift, balance),
+            {
+                **recover.evidence(registered, drift, balance),
+                "少产复核": shortfall_evidence,
+            },
         ],
     }
